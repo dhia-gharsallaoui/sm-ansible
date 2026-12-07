@@ -56,6 +56,42 @@ plugin:
 > there are many ways to pass the access token to the lookup plugin, we recommend against storing it
 > in the playbook itself.
 
+### Look a secret up by name
+
+A secret can be addressed by its name (its "key" in Secrets Manager) instead of its ID:
+
+<!-- prettier-ignore -->
+```yaml
+vars:
+  db_password: "{{ lookup('bitwarden.secrets.lookup', 'database.production.password') }}"
+```
+
+A term that is a UUID is treated as a secret ID, anything else as a name. Names are matched exactly
+and case-sensitively.
+
+Secrets Manager does not require names to be unique, even inside one project. A name that matches
+more than one secret fails with an error listing the candidates; the plugin never picks one for you.
+Narrow the lookup with `project=` (a project name or ID), or use the secret ID:
+
+<!-- prettier-ignore -->
+```yaml
+vars:
+  db_password: "{{ lookup('bitwarden.secrets.lookup', 'DATABASE_PASSWORD', project='production') }}"
+```
+
+| Option            | Purpose                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `by`              | `auto` (default), `id`, or `key`. Use `by='key'` for a secret whose name is itself a UUID.                                                  |
+| `project`         | Only consider secrets in this project (name or ID). Not allowed together with a secret ID.                                                  |
+| `organization_id` | Organization that owns the secrets, or `BWS_ORGANIZATION_ID`. Optional: when omitted it is read from the token issued for the access token. |
+
+Looking a secret up by name lists the names and IDs the machine account can read (never values) and
+then fetches the match. The listing is cached for the lifetime of the Ansible process, so a play that
+reads many secrets by name lists them once.
+
+The base URL can also be set with the `BWS_BASE_URL` environment variable, for example
+`https://vault.bitwarden.eu`.
+
 For more information on how to use the Bitwarden Secrets Manager Collection, see the
 [documentation](https://bitwarden.com/help/ansible-integration).
 
