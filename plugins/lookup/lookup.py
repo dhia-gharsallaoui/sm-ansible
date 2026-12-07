@@ -44,6 +44,9 @@ options:
         to the identity server per Ansible process.
     env:
       - name: BWS_ORGANIZATION_ID
+    ini:
+      - section: bitwarden_secrets
+        key: organization_id
     required: False
     type: string
     version_added: "1.1.0"
@@ -55,17 +58,35 @@ options:
     type: string
     version_added: "1.1.0"
   access_token:
-    description: Access token to use
-    default: $BWS_ACCESS_TOKEN
+    description:
+      - Access token to use.
+      - One of O(access_token) or O(access_token_file) is required.
     env:
       - name: BWS_ACCESS_TOKEN
-    required: True
+    required: False
     type: string
+  access_token_file:
+    description:
+      - Path of a file holding the access token, read when O(access_token) is not set.
+      - Keeps the token out of the environment, the playbook and the shell history. The file must not be
+        readable by other users.
+    env:
+      - name: BWS_ACCESS_TOKEN_FILE
+    ini:
+      - section: bitwarden_secrets
+        key: access_token_file
+    required: False
+    type: path
+    version_added: "1.1.0"
   base_url:
     description: Base url to use. If provided, api_url and identity_url will be ignored.
     default: https://vault.bitwarden.com
     env:
       - name: BWS_BASE_URL
+        version_added: "1.1.0"
+    ini:
+      - section: bitwarden_secrets
+        key: base_url
         version_added: "1.1.0"
     required: False
     type: string
@@ -197,6 +218,12 @@ PROJECT_WITH_SECRET_ID_ERROR: str = (
     "The 'project' option only applies when a secret is looked up by name, "
     "but '{}' is a secret ID. Remove 'project', or pass by='key' if this is a secret name"
 )
+ACCESS_TOKEN_FILE_ERROR: str = "Could not read the access token file '{}': {}"
+ACCESS_TOKEN_FILE_MODE_ERROR: str = (
+    "The access token file '{}' is readable by other users (mode {}). "
+    "Restrict it, for example with: chmod 600 {}"
+)
+ACCESS_TOKEN_FILE_EMPTY_ERROR: str = "The access token file '{}' is empty"
 ORGANIZATION_DISCOVERY_ERROR: str = (
     "Could not determine the organization ID from the access token, which is needed to look a secret up "
     "by name. Set the 'organization_id' option or the BWS_ORGANIZATION_ID environment variable. "
@@ -253,6 +280,24 @@ def is_uuid(value) -> bool:
         return str(uuid.UUID(value)) == value.lower()
     except ValueError:
         return False
+
+
+def read_access_token_file(path: str) -> str:
+    """Return the access token stored in path, refusing a file other users can read."""
+    path = os.path.expanduser(str(path))
+    try:
+        mode = os.stat(path).st_mode & 0o777
+        if mode & 0o077:
+            raise AnsibleError(
+                ACCESS_TOKEN_FILE_MODE_ERROR.format(path, oct(mode)[2:], path)
+            )
+        with open(path, encoding="utf-8") as token_file:
+            token = token_file.read().strip()
+    except OSError as e:
+        raise AnsibleError(ACCESS_TOKEN_FILE_ERROR.format(path, e.strerror)) from None
+    if not token:
+        raise AnsibleError(ACCESS_TOKEN_FILE_EMPTY_ERROR.format(path))
+    return token
 
 
 def organization_id_from_access_token(access_token, identity_url: str) -> str:
@@ -472,9 +517,14 @@ class LookupModule(LookupBase):
         api_url, identity_url = self.get_urls(base_url, api_url, identity_url)
         self.validate_urls(api_url, identity_url)
 
-        access_token = AccessToken(
-            self.get_option("access_token") or os.getenv("BWS_ACCESS_TOKEN")
+        raw_access_token = self.get_option("access_token") or os.getenv(
+            "BWS_ACCESS_TOKEN"
         )
+        access_token_file = self.get_option("access_token_file")
+        if not raw_access_token and access_token_file:
+            display.vv(f"access_token_file: {access_token_file}")
+            raw_access_token = read_access_token_file(access_token_file)
+        access_token = AccessToken(raw_access_token)
         state_file_dir = self.get_option("state_file_dir")
 
         display.vv(f"terms: {terms}")

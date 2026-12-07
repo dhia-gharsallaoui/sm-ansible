@@ -14,7 +14,10 @@ adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 - `by` option to force a term to be read as an ID or as a name
 - `organization_id` option and `BWS_ORGANIZATION_ID` environment variable. When neither is set the
   organization is read from the token issued for the access token
+- `access_token_file` option (and `BWS_ACCESS_TOKEN_FILE`) to read the access token from a file
 - `BWS_BASE_URL` environment variable for the `base_url` option
+- `access_token_file`, `base_url` and `organization_id` can be set in the `[bitwarden_secrets]`
+  section of `ansible.cfg`
 - Several terms in one lookup; previously every term after the first was silently ignored
 - The client, and the name and project listings, are reused within one Ansible process
 

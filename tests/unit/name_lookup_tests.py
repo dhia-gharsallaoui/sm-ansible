@@ -412,5 +412,63 @@ class TestOrganizationDiscovery(unittest.TestCase):
         self.assertIn("BWS_ORGANIZATION_ID", str(ctx.exception))
 
 
-if __name__ == "__main__":
+class TestAccessTokenFile(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = self.dir.name + "/token"
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def write(self, content, mode=0o600):
+        import os
+
+        with open(self.path, "w") as f:
+            f.write(content)
+        os.chmod(self.path, mode)
+
+    def test_reads_and_strips_the_token(self):
+        self.write(TestRun.TOKEN + "\n")
+        self.assertEqual(plugin.read_access_token_file(self.path), TestRun.TOKEN)
+
+    def test_refuses_a_file_other_users_can_read(self):
+        for mode in (0o644, 0o640, 0o604):
+            self.write(TestRun.TOKEN, mode)
+            with self.assertRaises(AnsibleError) as ctx:
+                plugin.read_access_token_file(self.path)
+            self.assertIn("chmod 600", str(ctx.exception))
+            self.assertNotIn(TestRun.TOKEN, str(ctx.exception))
+
+    def test_missing_file(self):
+        self.assertRaises(AnsibleError, plugin.read_access_token_file, self.path)
+
+    def test_empty_file(self):
+        self.write("\n")
+        self.assertRaises(AnsibleError, plugin.read_access_token_file, self.path)
+
+    def test_run_uses_the_file_when_no_token_is_given(self):
+        self.write(TestRun.TOKEN)
+        plugin.clear_caches()
+        client = FakeClient()
+        original = LookupModule.get_client
+        seen = []
+
+        def get_client(access_token, *args):
+            seen.append(access_token.str)
+            return client
+
+        LookupModule.get_client = staticmethod(get_client)
+        try:
+            result = OptionsHarness().run(
+                [SECRETS[0]["id"]], variables={}, access_token_file=self.path
+            )
+        finally:
+            LookupModule.get_client = original
+        self.assertEqual(result, ["value-of-1"])
+        self.assertEqual(seen, [TestRun.TOKEN])
+
+
+if __name__ == "__main__":if __name__ == "__main__":
     unittest.main()

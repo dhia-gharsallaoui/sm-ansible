@@ -89,8 +89,19 @@ Looking a secret up by name lists the names and IDs the machine account can read
 then fetches the match. The listing is cached for the lifetime of the Ansible process, so a play that
 reads many secrets by name lists them once.
 
-The base URL can also be set with the `BWS_BASE_URL` environment variable, for example
-`https://vault.bitwarden.eu`.
+### Configure it once in ansible.cfg
+
+The access token can be read from a file, and the settings that are the same for every lookup can
+live in `ansible.cfg`, so that playbooks need neither environment variables nor per-lookup options:
+
+```ini
+[bitwarden_secrets]
+access_token_file = ~/.config/bitwarden/access-token
+base_url = https://vault.bitwarden.eu
+```
+
+The token file must not be readable by other users (`chmod 600`). `BWS_ACCESS_TOKEN_FILE`,
+`BWS_BASE_URL` and `BWS_ORGANIZATION_ID` are the equivalent environment variables.
 
 For more information on how to use the Bitwarden Secrets Manager Collection, see the
 [documentation](https://bitwarden.com/help/ansible-integration).
