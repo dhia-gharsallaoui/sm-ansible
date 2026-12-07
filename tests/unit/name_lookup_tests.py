@@ -470,5 +470,5 @@ class TestAccessTokenFile(unittest.TestCase):
         self.assertEqual(seen, [TestRun.TOKEN])
 
 
-if __name__ == "__main__":if __name__ == "__main__":
+if __name__ == "__main__":
     unittest.main()
